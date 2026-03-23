@@ -1,0 +1,357 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String    @id @default(uuid())
+  name               String
+  email              String    @unique
+  password           String
+  phone              String?
+  dob                String?
+  gender             String?
+  address            String?
+  avatar             String?
+  role               String    @default("PATIENT")
+  resetToken         String?
+  resetTokenExpiry   DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  doctor             Doctor?
+  appointments       Appointment[]      @relation("PatientAppointments")
+  labBookings        LabBooking[]
+  medicineOrders     MedicineOrder[]
+  vaccinationRecords VaccinationRecord[]
+  notifications      Notification[]
+  vaultItems         VaultItem[]
+}
+
+model Hospital {
+  id          String   @id @default(uuid())
+  name        String
+  address     String
+  city        String
+  phone       String
+  email       String?
+  rating      Float    @default(4.0)
+  specialties String   // comma-separated
+  image       String?
+  beds        Int      @default(100)
+  established Int?
+  createdAt   DateTime @default(now())
+
+  doctors      Doctor[]
+  appointments Appointment[]
+}
+
+model Doctor {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  hospitalId   String
+  specialty    String
+  qualification String
+  experience   Int      @default(1)
+  fee          Float    @default(500)
+  bio          String?
+  availableSlots String  // JSON string of available time slots
+  rating       Float    @default(4.0)
+  totalReviews Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  user         User       @relation(fields: [userId], references: [id])
+  hospital     Hospital   @relation(fields: [hospitalId], references: [id])
+  appointments Appointment[]
+}
+
+model Appointment {
+  id           String   @id @default(uuid())
+  patientId    String
+  doctorId     String
+  hospitalId   String
+  date         String
+  time         String
+  type         String   @default("IN_PERSON") // IN_PERSON or VIDEO
+  status       String   @default("PENDING")   // PENDING, CONFIRMED, CANCELLED, COMPLETED
+  reason       String?
+  notes        String?
+  createdAt    DateTime @default(now())
+
+  patient      User       @relation("PatientAppointments", fields: [patientId], references: [id])
+  doctor       Doctor     @relation(fields: [doctorId], references: [id])
+  hospital     Hospital   @relation(fields: [hospitalId], references: [id])
+  videoSession VideoSession?
+}
+
+model DiagnosticCenter {
+  id        String   @id @default(uuid())
+  name      String
+  address   String
+  city      String
+  phone     String
+  email     String?
+  rating    Float    @default(4.0)
+  image     String?
+  openTime  String   @default("07:00")
+  closeTime String   @default("21:00")
+  createdAt DateTime @default(now())
+
+  labTests   LabTest[]
+  labBookings LabBooking[]
+}
+
+model LabTest {
+  id          String   @id @default(uuid())
+  centerId    String
+  name        String
+  description String?
+  price       Float
+  duration    String   @default("24 hours")
+  category    String
+  preparation String?
+  createdAt   DateTime @default(now())
+
+  center      DiagnosticCenter @relation(fields: [centerId], references: [id])
+  bookings    LabBooking[]
+}
+
+model LabBooking {
+  id             String   @id @default(uuid())
+  patientId      String
+  testId         String
+  centerId       String
+  date           String
+  time           String
+  status         String   @default("PENDING")
+  homeCollection Boolean  @default(false)
+  address        String?
+  totalAmount    Float
+  createdAt      DateTime @default(now())
+
+  patient  User             @relation(fields: [patientId], references: [id])
+  test     LabTest          @relation(fields: [testId], references: [id])
+  center   DiagnosticCenter @relation(fields: [centerId], references: [id])
+}
+
+model Medicine {
+  id           String   @id @default(uuid())
+  name         String
+  brand        String
+  price        Float
+  category     String
+  prescription Boolean  @default(false)
+  image        String?
+  description  String?
+  dosage       String?
+  stock        Int      @default(100)
+  createdAt    DateTime @default(now())
+
+  orderItems   OrderItem[]
+}
+
+model MedicineOrder {
+  id              String   @id @default(uuid())
+  patientId       String
+  deliveryAddress String
+  total           Float
+  status          String   @default("PENDING") // PENDING, PROCESSING, SHIPPED, DELIVERED
+  prescriptionUrl String?
+  paymentMethod   String   @default("COD")
+  createdAt       DateTime @default(now())
+
+  patient    User        @relation(fields: [patientId], references: [id])
+  items      OrderItem[]
+}
+
+model OrderItem {
+  id         String   @id @default(uuid())
+  orderId    String
+  medicineId String
+  quantity   Int
+  price      Float
+
+  order    MedicineOrder @relation(fields: [orderId], references: [id])
+  medicine Medicine      @relation(fields: [medicineId], references: [id])
+}
+
+model VideoSession {
+  id            String   @id @default(uuid())
+  appointmentId String   @unique
+  roomId        String   @unique
+  startTime     DateTime?
+  endTime       DateTime?
+  status        String   @default("WAITING") // WAITING, ACTIVE, ENDED
+  createdAt     DateTime @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+}
+
+model Vaccination {
+  id          String   @id @default(uuid())
+  name        String
+  ageMonths   Int
+  description String?
+  doses       Int      @default(1)
+  createdAt   DateTime @default(now())
+
+  records VaccinationRecord[]
+}
+
+model VaccinationRecord {
+  id            String   @id @default(uuid())
+  patientId     String
+  childName     String
+  childDob      String
+  vaccinationId String
+  scheduledDate String
+  done          Boolean  @default(false)
+  doneDate      String?
+  createdAt     DateTime @default(now())
+
+  patient     User        @relation(fields: [patientId], references: [id])
+  vaccination Vaccination @relation(fields: [vaccinationId], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO, APPOINTMENT, LAB, ORDER, VACCINATION
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TeleCura v2.0 — New Models
+// ─────────────────────────────────────────────────────────────────────────────
+
+model PortalAccount {
+  id          String   @id @default(uuid())
+  email       String   @unique
+  password    String
+  name        String
+  phone       String?
+  role        String   // HOSPITAL_ADMIN | PHARMACY_ADMIN | LAB_ADMIN | SUPER_ADMIN
+  entityId    String?  // FK to Hospital / DiagnosticCenter / (pharmacy future)
+  entityName  String?  // display name of the entity
+  isApproved  Boolean  @default(false)
+  isSuspended Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  payments    Payment[]
+}
+
+model Payment {
+  id              String   @id @default(uuid())
+  referenceType   String   // APPOINTMENT | ORDER | LAB_BOOKING | VACCINATION
+  referenceId     String
+  amount          Float
+  upiTxnId        String?
+  screenshotUrl   String?
+  status          String   @default("PENDING") // PENDING | SUBMITTED | VERIFIED | REJECTED
+  verifiedById    String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  verifiedBy  PortalAccount? @relation(fields: [verifiedById], references: [id])
+}
+
+model PaymentQRConfig {
+  id           String   @id @default(uuid())
+  paymentType  String   @unique // APPOINTMENT | ORDER | LAB_BOOKING
+  qrImageUrl   String
+  upiId        String
+  accountName  String
+  updatedAt    DateTime @updatedAt
+}
+
+model ChatbotFAQ {
+  id            String   @id @default(uuid())
+  keywords      String   // comma-separated trigger keywords
+  question      String
+  answer        String
+  quickReplies  String?  // comma-separated quick reply labels
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model ChatbotSession {
+  id          String   @id @default(uuid())
+  userId      String?
+  sessionKey  String   @unique  // anonymous session key for non-logged users
+  messagesJson String  @default("[]")
+  startedAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model PharmacyStore {
+  id              String   @id @default(uuid())
+  name            String
+  address         String
+  city            String
+  phone           String
+  email           String?
+  rating          Float    @default(4.0)
+  image           String?
+  openTime        String   @default("08:00")
+  closeTime       String   @default("22:00")
+  deliveryRadius  Float    @default(5.0)
+  latitude        Float?
+  longitude       Float?
+  isApproved      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  medicines PharmacyMedicine[]
+}
+
+model PharmacyMedicine {
+  id           String   @id @default(uuid())
+  pharmacyId   String
+  name         String
+  brand        String
+  price        Float
+  category     String
+  prescription Boolean  @default(false)
+  image        String?
+  description  String?
+  dosage       String?
+  stock        Int      @default(100)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  pharmacy PharmacyStore @relation(fields: [pharmacyId], references: [id])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Patient Vault
+// ─────────────────────────────────────────────────────────────────────────────
+
+model VaultItem {
+  id          String   @id @default(uuid())
+  patientId   String
+  title       String
+  category    String   @default("OTHER") // SCAN | REPORT | PRESCRIPTION | OTHER
+  fileName    String
+  fileUrl     String
+  fileType    String   // mime type e.g. image/jpeg, application/pdf
+  fileSize    Int      @default(0)        // bytes
+  notes       String?
+  uploadedAt  DateTime @default(now())
+
+  patient     User     @relation(fields: [patientId], references: [id])
+}
